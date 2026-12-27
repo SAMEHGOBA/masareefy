@@ -46,7 +46,7 @@ public class BudgetActivity extends BaseActivity {
             LinearLayout row = Ui.h(this);
             row.setPadding(0, Ui.dp(this, 12), 0, 0);
             row.addView(Ui.statBlock(this, "صرفت", Money.fmt(spent), Ui.text));
-            row.addView(Ui.statBlock(this, "فاضل", Money.fmt(left), left >= 0 ? Ui.accent : Ui.danger));
+            row.addView(Ui.statBlock(this, "فاضل", Money.fmt(left), left >= 0 ? Ui.text : Ui.danger));
             row.addView(Ui.statBlock(this, "في اليوم", Money.fmt(Math.max(left, 0) / Math.max(DateUtil.daysLeftInPeriod(ps, now), 1)), Ui.muted));
             hero.addView(row);
             Ui.progressBar(this, hero, spent, budget, spent > budget ? Ui.danger : Ui.accent);

@@ -89,7 +89,7 @@ public final class Money {
         }
         if (whole.isEmpty()) whole = "0";
         if (whole.length() > 12) return -1;
-        if (frac.length() > 2) frac = frac.substring(0, 2);
+        if (frac.length() > 2) return -1;   // مفيش قص صامت
         while (frac.length() < 2) frac = frac + "0";
         try {
             long w = Long.parseLong(whole);
@@ -107,8 +107,10 @@ public final class Money {
             if (current.contains(".")) return current;
             return current.isEmpty() ? "0." : current + ".";
         }
+        int dot = current.indexOf('.');
+        if (dot >= 0 && current.length() - dot - 1 >= 2) return current;   // أقصى خانتين عشريتين
+        if (dot < 0 && current.length() >= 9) return current;              // حد للجزء الصحيح
         if (current.equals("0")) current = "";
-        if (current.length() >= 10) return current;
         return current + key;
     }
 

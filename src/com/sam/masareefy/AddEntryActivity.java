@@ -83,12 +83,14 @@ public class AddEntryActivity extends BaseActivity {
         typeRow = findViewById(R.id.type_row);
 
         noteInput = new EditText(this);
-        noteInput.setHint("ملاحظة (اختياري)");
+        noteInput.setHint("");
         noteInput.setTextColor(Ui.text);
         noteInput.setHintTextColor(Ui.muted);
         noteInput.setTypeface(Ui.font(false));
         noteInput.setTextSize(13.5f);
         noteInput.setInputType(InputType.TYPE_CLASS_TEXT);
+        noteInput.setTextDirection(View.TEXT_DIRECTION_RTL);
+        noteInput.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         noteInput.setBackground(Ui.round(this, Ui.chip, 12));
         noteInput.setPadding(Ui.dp(this, 12), Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 10));
         LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
@@ -104,6 +106,12 @@ public class AddEntryActivity extends BaseActivity {
         buildTypeRow();
         buildKeypad();
         refresh();
+
+        // نمنع خانة الملاحظة إنها تاخد الفوكس أول ما الشاشة تفتح،
+        // عشان الشاشة ما تتزحلطش لفوق وتخبي التصنيفات
+        View root = findViewById(R.id.root);
+        root.setFocusableInTouchMode(true);
+        root.requestFocus();
     }
 
     @Override
@@ -151,28 +159,47 @@ public class AddEntryActivity extends BaseActivity {
     // --------------------------------------------------------- لوحة الأرقام
 
     private void buildKeypad() {
-        GridLayout pad = findViewById(R.id.keypad);
+        LinearLayout pad = findViewById(R.id.keypad);
         pad.removeAllViews();
-        String[] keys = {"1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫"};
-        for (final String k : keys) {
-            TextView b = Ui.t(this, k, 22f, Ui.text, k.equals("⌫"));
-            b.setGravity(Gravity.CENTER);
-            b.setBackground(Ui.round(this, k.equals("⌫") ? Ui.chip : Ui.card, 14));
-            GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
-            lp.width = 0;
-            lp.height = Ui.dp(this, 52);
-            lp.columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f);
-            lp.setMargins(Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4));
-            b.setLayoutParams(lp);
-            b.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    if (k.equals("⌫")) amountText = Money.keypadBack(amountText);
-                    else amountText = Money.keypadAppend(amountText, k);
-                    updateAmount();
-                }
-            });
-            pad.addView(b);
+        // الأرقام بتتقرا من الشمال لليمين زي أي كيبورد أرقام، حتى في واجهة عربية
+        pad.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+
+        String[][] rows = {
+                {"1", "2", "3"},
+                {"4", "5", "6"},
+                {"7", "8", "9"},
+                {".", "0", "⌫"}
+        };
+        for (String[] row : rows) {
+            LinearLayout r = new LinearLayout(this);
+            r.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 54));
+            rlp.bottomMargin = Ui.dp(this, 5);
+            r.setLayoutParams(rlp);
+
+            for (int i = 0; i < row.length; i++) {
+                final String k = row[i];
+                boolean isBack = k.equals("⌫");
+                TextView b = Ui.t(this, k, isBack ? 20f : 23f, isBack ? Ui.muted : Ui.text, !isBack);
+                b.setGravity(Gravity.CENTER);
+                b.setBackground(Ui.round(this, isBack ? Ui.chip : Ui.card, 16));
+                b.setClickable(true);
+                LinearLayout.LayoutParams klp = new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+                klp.setMarginEnd(i < row.length - 1 ? Ui.dp(this, 6) : 0);
+                b.setLayoutParams(klp);
+                b.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        if (k.equals("⌫")) amountText = Money.keypadBack(amountText);
+                        else amountText = Money.keypadAppend(amountText, k);
+                        updateAmount();
+                    }
+                });
+                r.addView(b);
+            }
+            pad.addView(r);
         }
 
         TextView save = Ui.button(this, editingId > 0 ? "احفظ التعديل" : "سجّل الحركة", true, new View.OnClickListener() {
@@ -181,21 +208,17 @@ public class AddEntryActivity extends BaseActivity {
                 save();
             }
         });
-        GridLayout.LayoutParams slp = new GridLayout.LayoutParams();
-        slp.width = 0;
-        slp.height = Ui.dp(this, 54);
-        slp.columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 3, 1f);
-        slp.setMargins(Ui.dp(this, 4), Ui.dp(this, 8), Ui.dp(this, 4), Ui.dp(this, 4));
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 56));
+        slp.topMargin = Ui.dp(this, 2);
         save.setLayoutParams(slp);
         pad.addView(save);
 
         if (editingId > 0) {
             TextView del = Ui.smallButton(this, "امسح الحركة", Ui.danger);
-            GridLayout.LayoutParams dlp = new GridLayout.LayoutParams();
-            dlp.width = 0;
-            dlp.height = Ui.dp(this, 46);
-            dlp.columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 3, 1f);
-            dlp.setMargins(Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 8));
+            LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 46));
+            dlp.topMargin = Ui.dp(this, 8);
             del.setLayoutParams(dlp);
             del.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -210,13 +233,18 @@ public class AddEntryActivity extends BaseActivity {
     private void updateAmount() {
         String shown = amountText.isEmpty() ? "0" : amountText;
         amountDisplay.setText(shown);
-        amountDisplay.setTextColor(type == Models.TYPE_INCOME ? Ui.income : Ui.text);
+        amountDisplay.setTextColor(type == Models.TYPE_INCOME ? Ui.income : Ui.danger);
     }
 
     // --------------------------------------------------------- التصنيفات والحسابات
 
     private void refresh() {
         updateAmount();
+        TextView hint = findViewById(R.id.amount_hint);
+        if (hint != null) {
+            hint.setText(type == Models.TYPE_INCOME ? "دخل · ج.م" : "مصروف · ج.م");
+            hint.setTextColor(type == Models.TYPE_INCOME ? Ui.income : Ui.danger);
+        }
         buildCategories();
         buildAccounts();
         buildOptions();
@@ -233,21 +261,31 @@ public class AddEntryActivity extends BaseActivity {
 
         categoriesBox.addView(Ui.t(this, "التصنيف", 12f, Ui.muted, false));
 
-        HorizontalScrollView hsv = new HorizontalScrollView(this);
-        hsv.setHorizontalScrollBarEnabled(false);
-        LinearLayout chips = Ui.h(this);
-        chips.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 4));
-        for (final Models.Category c : cats) {
+        LinearLayout rows = Ui.v(this);
+        rows.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 4));
+        LinearLayout currentRow = null;
+        for (int i = 0; i < cats.size(); i++) {
+            final Models.Category c = cats.get(i);
+            if (i % 3 == 0) {
+                currentRow = Ui.h(this);
+                LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                rlp.bottomMargin = Ui.dp(this, 5);
+                currentRow.setLayoutParams(rlp);
+                rows.addView(currentRow);
+            }
             boolean on = c.id == categoryId;
-            TextView chip = Ui.t(this, c.icon + "  " + c.name, 12.5f,
-                    on ? Ui.withAlpha(c.color, 0xFF) : Ui.text, on);
+            TextView chip = Ui.t(this, c.icon + " " + c.name, 11.5f,
+                    on ? c.color : Ui.text, on);
+            chip.setGravity(Gravity.CENTER);
+            chip.setSingleLine(true);
+            chip.setEllipsize(android.text.TextUtils.TruncateAt.END);
             chip.setBackground(on
                     ? Ui.roundStroke(this, Ui.withAlpha(c.color, Ui.dark ? 0x33 : 0x1F), 14, c.color, 1.4f)
                     : Ui.round(this, Ui.chip, 14));
-            chip.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.setMarginEnd(Ui.dp(this, 8));
+            chip.setPadding(Ui.dp(this, 5), Ui.dp(this, 7), Ui.dp(this, 5), Ui.dp(this, 7));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lp.setMarginEnd((i % 3) == 2 ? 0 : Ui.dp(this, 6));
             chip.setLayoutParams(lp);
             chip.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -256,10 +294,19 @@ public class AddEntryActivity extends BaseActivity {
                     buildCategories();
                 }
             });
-            chips.addView(chip);
+            currentRow.addView(chip);
         }
-        hsv.addView(chips);
-        categoriesBox.addView(hsv);
+        // نكمّل الصف الأخير بفراغات عشان الأعمدة تفضل متراصة
+        if (currentRow != null) {
+            while (currentRow.getChildCount() < 3) {
+                View pad = new View(this);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, 1, 1f);
+                lp.setMarginEnd(currentRow.getChildCount() == 2 ? 0 : Ui.dp(this, 6));
+                pad.setLayoutParams(lp);
+                currentRow.addView(pad);
+            }
+        }
+        categoriesBox.addView(rows);
     }
 
     private void buildAccounts() {
@@ -272,19 +319,26 @@ public class AddEntryActivity extends BaseActivity {
 
         LinearLayout wrap = Ui.v(this);
         wrap.addView(Ui.t(this, "دفعت من", 12f, Ui.muted, false));
-        HorizontalScrollView hsv = new HorizontalScrollView(this);
-        hsv.setHorizontalScrollBarEnabled(false);
-        LinearLayout chips = Ui.h(this);
-        chips.setPadding(0, Ui.dp(this, 8), 0, 0);
-        for (final Models.Account a : accounts) {
+        LinearLayout currentRow = null;
+        for (int i = 0; i < accounts.size(); i++) {
+            final Models.Account a = accounts.get(i);
+            if (i % 2 == 0) {
+                currentRow = Ui.h(this);
+                LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                rlp.topMargin = Ui.dp(this, 6);
+                currentRow.setLayoutParams(rlp);
+                wrap.addView(currentRow);
+            }
             boolean on = a.id == accountId;
-            TextView chip = Ui.t(this, accountIcon(a.kind) + "  " + a.name, 12f,
-                    on ? Ui.accent : Ui.muted, on);
+            TextView chip = Ui.t(this, accountIcon(a.kind) + " " + a.name, 11.5f, on ? Ui.accent : Ui.muted, on);
+            chip.setGravity(Gravity.CENTER);
+            chip.setSingleLine(true);
+            chip.setEllipsize(android.text.TextUtils.TruncateAt.END);
             chip.setBackground(on ? Ui.roundStroke(this, Ui.accentSoft, 12, Ui.accent, 1.2f) : Ui.round(this, Ui.chip, 12));
-            chip.setPadding(Ui.dp(this, 12), Ui.dp(this, 7), Ui.dp(this, 12), Ui.dp(this, 7));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.setMarginEnd(Ui.dp(this, 8));
+            chip.setPadding(Ui.dp(this, 6), Ui.dp(this, 8), Ui.dp(this, 6), Ui.dp(this, 8));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lp.setMarginEnd((i % 2) == 1 ? 0 : Ui.dp(this, 6));
             chip.setLayoutParams(lp);
             chip.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -293,10 +347,13 @@ public class AddEntryActivity extends BaseActivity {
                     buildAccounts();
                 }
             });
-            chips.addView(chip);
+            currentRow.addView(chip);
         }
-        hsv.addView(chips);
-        wrap.addView(hsv);
+        if (currentRow != null && currentRow.getChildCount() == 1) {
+            View pad = new View(this);
+            pad.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
+            currentRow.addView(pad);
+        }
         accountsBox.addView(wrap);
     }
 
@@ -330,6 +387,7 @@ public class AddEntryActivity extends BaseActivity {
         });
         optionsBox.addView(dateRow);
 
+        optionsBox.addView(Ui.t(this, "ملاحظة", 12f, Ui.muted, false));
         optionsBox.addView(noteInput);
 
         // صورة
@@ -347,6 +405,14 @@ public class AddEntryActivity extends BaseActivity {
         });
         photoRow.addView(pick);
         if (photo != null) {
+            TextView view = Ui.t(this, "  عرض", 12f, Ui.accent, true);
+            view.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    openPhoto();
+                }
+            });
+            photoRow.addView(view);
             TextView clear = Ui.t(this, "  امسح", 12f, Ui.danger, true);
             clear.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -377,6 +443,18 @@ public class AddEntryActivity extends BaseActivity {
         optionsBox.addView(recRow);
     }
 
+    private void openPhoto() {
+        try {
+            Uri uri = FileProviderLite.uriFor(this, Backup.photoFile(this, photo));
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(uri, "image/*");
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(i);
+        } catch (Throwable t) {
+            toast("مش قادر يفتح الصورة");
+        }
+    }
+
     private void pickDate() {
         Calendar c = DateUtil.cal(ts);
         DatePickerDialog d = new DatePickerDialog(this, new DatePickerDialog.OnDateSetListener() {
@@ -396,10 +474,10 @@ public class AddEntryActivity extends BaseActivity {
         if (requestCode == REQ_PHOTO && resultCode == RESULT_OK && data != null && data.getData() != null) {
             Uri uri = data.getData();
             try {
-                getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            } catch (Throwable ignored) {
+                photo = Backup.savePhoto(this, getContentResolver().openInputStream(uri));
+            } catch (Throwable t) {
+                toast("مش قادر يحفظ الصورة: " + t.getMessage());
             }
-            photo = uri.toString();
             buildOptions();
         }
     }

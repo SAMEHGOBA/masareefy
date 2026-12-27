@@ -178,4 +178,13 @@ public final class Prefs {
     public void setLastUpdateCheck(long t) {
         sp.edit().putLong("last_update_check", t).apply();
     }
+
+    /** الإصدار اللي المستخدم قال «لاحقًا» عليه، عشان ما نزعّجوش بيه تاني. */
+    public String dismissedUpdate() {
+        return sp.getString("dismissed_update", "");
+    }
+
+    public void setDismissedUpdate(String version) {
+        sp.edit().putString("dismissed_update", version == null ? "" : version).apply();
+    }
 }

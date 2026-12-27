@@ -49,18 +49,24 @@ public class BackupActivity extends BaseActivity {
 
         LinearLayout drive = Ui.card(this);
         drive.addView(Ui.t(this, "نسخة على Google Drive", 13.5f, Ui.text, true));
-        drive.addView(Ui.t(this, prefs.backupUri() == null
-                        ? "اختار ملف مرة واحدة، والتطبيق يكتب فيه لوحده."
-                        : "الملف مربوط ✓",
-                12f, Ui.muted, false));
+        boolean linked = Backup.hasBackupPermission(this);
+        String driveState;
+        if (prefs.backupUri() == null) {
+            driveState = "اختار ملف مرة واحدة، والتطبيق يكتب فيه لوحده.";
+        } else if (linked) {
+            driveState = "الملف مربوط ✓";
+        } else {
+            driveState = "الملف القديم مش متاح (مفيش صلاحية) — اختار ملف من جديد";
+        }
+        drive.addView(Ui.t(this, driveState, 12f, linked || prefs.backupUri() == null ? Ui.muted : Ui.danger, false));
         TextView pick = Ui.button(this, prefs.backupUri() == null ? "اختار ملف على Drive" : "تغيير الملف", false,
                 new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
                         Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
                         i.addCategory(Intent.CATEGORY_OPENABLE);
-                        i.setType("application/json");
-                        i.putExtra(Intent.EXTRA_TITLE, "masareefy-backup.json");
+                        i.setType("application/zip");
+                        i.putExtra(Intent.EXTRA_TITLE, "masareefy-backup.zip");
                         startActivityForResult(i, REQ_CREATE);
                     }
                 });
@@ -102,7 +108,7 @@ public class BackupActivity extends BaseActivity {
 
         LinearLayout files = Ui.card(this);
         files.addView(Ui.t(this, "تصدير واستعادة", 13.5f, Ui.text, true));
-        files.addView(Dialogs.settingRow(this, "صدّر نسخة JSON (كل حاجة)", "›", new View.OnClickListener() {
+        files.addView(Dialogs.settingRow(this, "صدّر نسخة كاملة (بالفواتير)", "›", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 shareJson();
@@ -122,22 +128,22 @@ public class BackupActivity extends BaseActivity {
 
         LinearLayout note = Ui.card(this);
         note.addView(Ui.t(this, "نسخة محلية بتتعمل لوحدها", 13f, Ui.text, true));
-        note.addView(Ui.t(this, "التطبيق بيحتفظ بنسخة على الجهاز قبل أي استعادة، وآخر 10 نسخ يومية.",
+        note.addView(Ui.t(this, "النسخة بقت بتشمل صور الفواتير. التطبيق بيحتفظ بنسخة على الجهاز قبل أي استعادة، وآخر 10 نسخ يومية.",
                 12f, Ui.muted, false));
         content.addView(note);
     }
 
     private void shareJson() {
         try {
-            String json = Backup.toJson(this);
+            byte[] zip = Backup.toZip(this);
             File dir = new File(getCacheDir(), "share");
             if (!dir.exists()) dir.mkdirs();
-            File f = new File(dir, "masareefy-backup.json");
+            File f = new File(dir, "masareefy-backup.zip");
             java.io.FileOutputStream fos = new java.io.FileOutputStream(f);
-            fos.write(json.getBytes("UTF-8"));
+            fos.write(zip);
             fos.close();
             Intent i = new Intent(Intent.ACTION_SEND);
-            i.setType("application/json");
+            i.setType("application/zip");
             i.putExtra(Intent.EXTRA_STREAM, FileProviderLite.uriFor(this, f));
             i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             startActivity(Intent.createChooser(i, "ابعت النسخة"));
@@ -163,29 +169,34 @@ public class BackupActivity extends BaseActivity {
             render();
         } else if (requestCode == REQ_OPEN) {
             try {
-                final String json = Backup.readUri(this, uri);
-                Dialogs.confirm(this, "استعادة من نسخة؟",
-                        "ده هيستبدل كل البيانات الحالية باللي في الملف. في نسخة محلية هتتعمل الأول.",
-                        "استعيد", new Runnable() {
-                            @Override
-                            public void run() {
-                                doRestore(json);
-                            }
-                        });
+                final byte[] bytes = Backup.readUriBytes(this, uri);
+                boolean hasPhotos = bytes.length > 2 && bytes[0] == 'P' && bytes[1] == 'K';
+                String msg = "ده هيستبدل كل البيانات الحالية باللي في الملف. في نسخة محلية هتتعمل الأول.";
+                if (!hasPhotos) {
+                    msg += "\n\nالملف ده JSON قديم ومفيهوش صور الفواتير، فالسجلات هترجع من غير صورها.";
+                }
+                Dialogs.confirm(this, "استعادة من نسخة؟", msg, "استعيد", new Runnable() {
+                    @Override
+                    public void run() {
+                        doRestore(bytes);
+                    }
+                });
             } catch (Throwable t) {
                 toast("مش قادر يقرا الملف: " + t.getMessage());
             }
         }
     }
 
-    private void doRestore(String json) {
+    private void doRestore(byte[] data) {
         try {
-            Backup.localCopy(this, Backup.toJson(this));
+            Backup.localCopy(this);
         } catch (Throwable ignored) {
         }
         try {
-            Backup.Stats st = Backup.restore(this, json);
+            Backup.Stats st = Backup.restore(this, data);
             StringBuilder msg = new StringBuilder("اترجعت: " + st.entries + " حركة و" + st.categories + " تصنيف");
+            if (st.photosIncluded > 0) msg.append(" · ").append(st.photosIncluded).append(" صورة");
+            if (st.photosMissing > 0) msg.append(" · ").append(st.photosMissing).append(" سجل من غير صورته");
             if (st.unknownKeys > 0) msg.append(" · اتجاهل ").append(st.unknownKeys).append(" مفتاح مش معروف");
             if (st.repairedRefs > 0) msg.append(" · ").append(st.repairedRefs).append(" ربط اتصحح");
             toast(msg.toString());

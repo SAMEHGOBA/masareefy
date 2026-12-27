@@ -29,14 +29,13 @@ public class FileProviderLite extends ContentProvider {
     private File resolve(Uri uri) {
         String name = uri.getLastPathSegment();
         if (name == null || name.contains("/") || name.contains("..")) return null;
-        File dir = new File(getContext().getCacheDir(), "share");
-        File f = new File(dir, name);
-        if (!f.exists()) {
-            File f2 = new File(getContext().getFilesDir(), name);
-            if (f2.exists()) return f2;
-            return null;
-        }
-        return f;
+        File f = new File(new File(getContext().getCacheDir(), "share"), name);
+        if (f.exists()) return f;
+        File f2 = new File(getContext().getFilesDir(), name);
+        if (f2.exists()) return f2;
+        File f3 = new File(new File(getContext().getFilesDir(), "photos"), name);
+        if (f3.exists()) return f3;
+        return null;
     }
 
     @Override

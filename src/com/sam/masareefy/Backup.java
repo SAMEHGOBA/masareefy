@@ -18,6 +18,11 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.text.SimpleDateFormat;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
 import java.util.Date;
 import java.util.Locale;
 
@@ -40,6 +45,10 @@ public final class Backup {
         public int unknownKeys;
         /** حركات كان تصنيفها أو حسابها مش موجود في الملف — اتربطت بـ"بدون" واتعدت. */
         public int repairedRefs;
+        /** صور الفواتير اللي رجعت مع النسخة. */
+        public int photosIncluded;
+        /** سجلات كان ليها صورة والنسخة مفيهاش الصورة. */
+        public int photosMissing;
     }
 
     // المسموح بس. أي مفتاح برّه القوايم دي بيتجاهل ويتعد.
@@ -250,7 +259,40 @@ public final class Backup {
 
     // ------------------------------------------------------------ استعادة
 
+    /** بيقبل ZIP فيه الصور، أو JSON قديم من غير صور. */
+    public static Stats restore(Context ctx, byte[] data) throws Exception {
+        if (data.length > 4 && data[0] == 'P' && data[1] == 'K') {
+            Map<String, byte[]> photos = new HashMap<>();
+            String json = null;
+            ZipInputStream z = new ZipInputStream(new java.io.ByteArrayInputStream(data));
+            long total = 0;
+            ZipEntry e;
+            byte[] buf = new byte[8192];
+            while ((e = z.getNextEntry()) != null) {
+                if (e.isDirectory()) continue;
+                java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+                int n;
+                while ((n = z.read(buf)) > 0) {
+                    b.write(buf, 0, n);
+                    total += n;
+                    if (total > 200L * 1024 * 1024) throw new Exception("الملف أكبر من المعقول");
+                }
+                String name = e.getName();
+                if (name.endsWith("backup.json")) json = new String(b.toByteArray(), "UTF-8");
+                else if (name.startsWith("photos/")) photos.put(name.substring("photos/".length()), b.toByteArray());
+            }
+            z.close();
+            if (json == null) throw new Exception("الأرشيف مفيهوش backup.json");
+            return restoreInternal(ctx, json, photos);
+        }
+        return restoreInternal(ctx, new String(data, "UTF-8"), null);
+    }
+
     public static Stats restore(Context ctx, String json) throws Exception {
+        return restoreInternal(ctx, json, null);
+    }
+
+    private static Stats restoreInternal(Context ctx, String json, Map<String, byte[]> photos) throws Exception {
         JSONObject root;
         try {
             root = new JSONObject(json);
@@ -368,8 +410,27 @@ public final class Backup {
                 v.put("account_id", accIds.contains(aid2) ? aid2 : 0);
                 v.put("ts", o.getLong("ts"));
                 v.put("note", o.optString("note", ""));
-                if (o.isNull("photo")) v.putNull("photo");
-                else v.put("photo", o.optString("photo", null));
+                String ph = o.isNull("photo") ? null : o.optString("photo", null);
+                if (ph != null && !ph.isEmpty()) {
+                    if (photos != null && photos.containsKey(ph)) {
+                        try {
+                            writePhoto(ctx, ph, photos.get(ph));
+                            st.photosIncluded++;
+                        } catch (Throwable t) {
+                            ph = null;
+                            st.photosMissing++;
+                        }
+                    } else if (photoFile(ctx, ph).exists()) {
+                        st.photosIncluded++;
+                    } else {
+                        ph = null;
+                        st.photosMissing++;
+                    }
+                } else {
+                    ph = null;
+                }
+                if (ph == null) v.putNull("photo");
+                else v.put("photo", ph);
                 v.put("recurring_id", o.optLong("recurring_id", 0));
                 v.put("installment_id", o.optLong("installment_id", 0));
                 v.put("created_ts", o.optLong("created_ts", o.getLong("ts")));
@@ -449,7 +510,126 @@ public final class Backup {
 
     // ------------------------------------------------------------ نسخة محلية وتلقائية
 
+    // ------------------------------------------------------------ الصور
+
+    public static File photosDir(Context ctx) {
+        File d = new File(ctx.getFilesDir(), "photos");
+        if (!d.exists()) d.mkdirs();
+        return d;
+    }
+
+    public static File photoFile(Context ctx, String name) {
+        if (name == null || name.isEmpty() || name.contains("/") || name.contains("..")) return new File(photosDir(ctx), "__none__");
+        return new File(photosDir(ctx), name);
+    }
+
+    /** بينسخ صورة من منتقي النظام لمجلد التطبيق ويرجع اسمها. */
+    public static String savePhoto(Context ctx, java.io.InputStream in) throws Exception {
+        String name = "p-" + System.currentTimeMillis() + ".jpg";
+        File f = new File(photosDir(ctx), name);
+        FileOutputStream fos = new FileOutputStream(f);
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) > 0) fos.write(buf, 0, n);
+        fos.close();
+        in.close();
+        return name;
+    }
+
+    public static void writePhoto(Context ctx, String name, byte[] bytes) throws Exception {
+        File f = photoFile(ctx, name);
+        FileOutputStream fos = new FileOutputStream(f);
+        fos.write(bytes);
+        fos.close();
+    }
+
+    // ------------------------------------------------------------ ZIP
+
+    public static byte[] toZip(Context ctx) throws Exception {
+        String json = toJson(ctx);
+        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+        ZipOutputStream z = new ZipOutputStream(bos);
+        z.putNextEntry(new ZipEntry("backup.json"));
+        z.write(json.getBytes("UTF-8"));
+        z.closeEntry();
+        File[] photos = photosDir(ctx).listFiles();
+        if (photos != null) {
+            for (File f : photos) {
+                if (!f.isFile()) continue;
+                z.putNextEntry(new ZipEntry("photos/" + f.getName()));
+                java.io.FileInputStream in = new java.io.FileInputStream(f);
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) z.write(buf, 0, n);
+                in.close();
+                z.closeEntry();
+            }
+        }
+        z.finish();
+        z.close();
+        return bos.toByteArray();
+    }
+
+    public static File localCopy(Context ctx) throws Exception {
+        byte[] zip = toZip(ctx);
+        File dir = new File(ctx.getFilesDir(), "backup");
+        if (!dir.exists()) dir.mkdirs();
+        File f = new File(dir, "masareefy-backup.zip");
+        FileOutputStream fos = new FileOutputStream(f);
+        fos.write(zip);
+        fos.close();
+        File daily = new File(dir, "masareefy-" + new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date()) + ".zip");
+        FileOutputStream fos2 = new FileOutputStream(daily);
+        fos2.write(zip);
+        fos2.close();
+        prune(dir);
+        return f;
+    }
+
     public static File localCopy(Context ctx, String json) throws Exception {
+        File dir = new File(ctx.getFilesDir(), "backup");
+        if (!dir.exists()) dir.mkdirs();
+        File f = new File(dir, "masareefy-backup.json");
+        FileOutputStream fos = new FileOutputStream(f);
+        fos.write(json.getBytes("UTF-8"));
+        fos.close();
+        return f;
+    }
+
+    public static void writeUriBytes(Context ctx, Uri uri, byte[] content) throws Exception {
+        OutputStream os = ctx.getContentResolver().openOutputStream(uri, "wt");
+        if (os == null) throw new Exception("مش قادر يفتح الملف على Drive");
+        os.write(content);
+        os.flush();
+        os.close();
+    }
+
+    public static byte[] readUriBytes(Context ctx, Uri uri) throws Exception {
+        InputStream in = ctx.getContentResolver().openInputStream(uri);
+        if (in == null) throw new Exception("مش قادر يقرا الملف");
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+        in.close();
+        return bos.toByteArray();
+    }
+
+    /** هل التطبيق لسه ماسك صلاحية الكتابة على الملف المربوط؟ */
+    public static boolean hasBackupPermission(Context ctx) {
+        String uriStr = Prefs.get(ctx).backupUri();
+        if (uriStr == null || uriStr.isEmpty()) return false;
+        try {
+            Uri uri = Uri.parse(uriStr);
+            for (android.content.UriPermission p : ctx.getContentResolver().getPersistedUriPermissions()) {
+                if (p.getUri().equals(uri) && p.isWritePermission()) return true;
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    public static File localCopyUnused(Context ctx, String json) throws Exception {
         File dir = new File(ctx.getFilesDir(), "backup");
         if (!dir.exists()) dir.mkdirs();
         File f = new File(dir, "masareefy-backup.json");
@@ -495,11 +675,16 @@ public final class Backup {
 
     public static boolean autoBackupNow(Context ctx) {
         try {
-            String json = toJson(ctx);
-            localCopy(ctx, json);
+            byte[] zip = toZip(ctx);
+            File dir = new File(ctx.getFilesDir(), "backup");
+            if (!dir.exists()) dir.mkdirs();
+            FileOutputStream lf = new FileOutputStream(new File(dir, "masareefy-backup.zip"));
+            lf.write(zip);
+            lf.close();
+            localCopy(ctx);
             String uri = Prefs.get(ctx).backupUri();
             if (uri != null && uri.length() > 0) {
-                writeUri(ctx, Uri.parse(uri), json);
+                writeUriBytes(ctx, Uri.parse(uri), zip);
             }
             Prefs.get(ctx).setLastBackupAt(System.currentTimeMillis());
             Prefs.get(ctx).setLastBackupState("تمت");

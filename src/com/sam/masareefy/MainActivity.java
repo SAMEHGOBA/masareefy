@@ -21,6 +21,8 @@ public class MainActivity extends BaseActivity {
     private static final int TAB_MONTH = 1;
 
     private int tab = TAB_TODAY;
+    private Updater.Result pendingUpdate;
+    private boolean checkingUpdate;
     private LinearLayout content;
     private ScrollView scroll;
     private LinearLayout bottomBar;
@@ -41,6 +43,80 @@ public class MainActivity extends BaseActivity {
     protected void onResume() {
         super.onResume();
         render();
+        maybeCheckUpdate();
+    }
+
+    /** فحص التحديث لوحده، مرة كل ١٢ ساعة بالكتير، وبيسأل قبل ما ينزّل. */
+    private void maybeCheckUpdate() {
+        if (checkingUpdate || pendingUpdate != null) return;
+        long last = prefs.lastUpdateCheck();
+        if (System.currentTimeMillis() - last < 60L * 60 * 1000) return;
+        checkingUpdate = true;
+        Updater.checkAsync(this, new Updater.Callback() {
+            @Override
+            public void done(Updater.Result r) {
+                checkingUpdate = false;
+                prefs.setLastUpdateCheck(System.currentTimeMillis());
+                if (r.hasUpdate && !r.version.equals(prefs.dismissedUpdate())) {
+                    pendingUpdate = r;
+                    render();
+                }
+            }
+        });
+    }
+
+    private void addUpdateCard(LinearLayout parent) {
+        if (pendingUpdate == null) return;
+        LinearLayout card = Ui.card(this);
+        card.setBackground(Ui.roundStroke(this, Ui.accentSoft, 18, Ui.accent, 1));
+        card.addView(Ui.t(this, "فيه إصدار أحدث: " + pendingUpdate.version, 14f, Ui.accent, true));
+        String notes = cleanNotes(pendingUpdate.notes);
+        if (!notes.isEmpty()) {
+            TextView n = Ui.t(this, notes, 11.5f, Ui.muted, false);
+            n.setPadding(0, Ui.dp(this, 6), 0, 0);
+            card.addView(n);
+        }
+        LinearLayout row = Ui.h(this);
+        row.setPadding(0, Ui.dp(this, 12), 0, 0);
+        TextView go = Ui.button(this, "نزّل وثبّت", true, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Updater.downloadAndInstall(MainActivity.this, pendingUpdate.apkUrl, pendingUpdate.sha256, pendingUpdate.version);
+            }
+        });
+        go.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(go);
+        TextView later = Ui.t(this, "  لاحقًا", 12.5f, Ui.muted, true);
+        later.setPadding(Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 12));
+        later.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (pendingUpdate != null) prefs.setDismissedUpdate(pendingUpdate.version);
+                pendingUpdate = null;
+                render();
+            }
+        });
+        row.addView(later);
+        card.addView(row);
+        parent.addView(card);
+    }
+
+    /** ملاحظات الإصدار من غير سطور تقنية (رقم البناء والبصمة). */
+    private String cleanNotes(String raw) {
+        if (raw == null) return "";
+        StringBuilder sb = new StringBuilder();
+        int lines = 0;
+        for (String line : raw.split("\n")) {
+            String t = line.trim();
+            if (t.isEmpty() || t.startsWith("versionCode") || t.startsWith("SHA-256")) continue;
+            if (t.startsWith("##")) t = t.substring(2).trim();
+            if (t.startsWith("-")) t = t.substring(1).trim();
+            if (t.isEmpty()) continue;
+            if (lines > 0) sb.append("\n");
+            sb.append(t);
+            if (++lines >= 4) break;
+        }
+        return sb.toString();
     }
 
     private void askNotificationPermission() {
@@ -186,7 +262,7 @@ public class MainActivity extends BaseActivity {
             LinearLayout row = Ui.h(this);
             row.setPadding(0, Ui.dp(this, 12), 0, 0);
             row.addView(Ui.statBlock(this, "فاضلك للنهاردة",
-                    hide ? "••••" : Money.fmt(perDay), leftTotal > 0 ? Ui.accent : Ui.danger));
+                    hide ? "••••" : Money.fmt(perDay), leftTotal > 0 ? Ui.text : Ui.danger));
             row.addView(Ui.statBlock(this, "فاضل من الشهر",
                     hide ? "••••" : Money.fmt(leftTotal), leftTotal > 0 ? Ui.text : Ui.danger));
             hero.addView(row);
@@ -215,6 +291,7 @@ public class MainActivity extends BaseActivity {
             hero.addView(setBudget);
         }
         content.addView(hero);
+        addUpdateCard(content);
 
         // تنبيه الميزانية
         if (budget > 0) {
@@ -284,6 +361,7 @@ public class MainActivity extends BaseActivity {
                 String icon = cat == null ? "•" : cat.icon;
                 int color = cat == null ? Ui.accent : cat.color;
                 String sub = e.note != null && !e.note.isEmpty() ? e.note : DateUtil.relativeDay(e.ts) + " · " + DateUtil.timeLabel(e.ts);
+                if (e.type == Models.TYPE_INCOME) sub = "دخل · " + sub;
                 String amt = (e.type == Models.TYPE_INCOME ? "+" : "-") + (hide ? "••••" : Money.plain(e.amount));
                 LinearLayout row = Ui.listRow(this, icon, color,
                         cat == null ? "بدون تصنيف" : cat.name, sub, amt, Ui.accentFor(e.type), true);
@@ -325,7 +403,7 @@ public class MainActivity extends BaseActivity {
         row.setPadding(0, Ui.dp(this, 14), 0, 0);
         row.addView(Ui.statBlock(this, "الدخل", hide ? "••••" : Money.fmt(income), Ui.income));
         row.addView(Ui.statBlock(this, "الفاضل", hide ? "••••" : Money.fmt(income - spent),
-                income - spent >= 0 ? Ui.income : Ui.danger));
+                income - spent >= 0 ? Ui.text : Ui.danger));
         hero.addView(row);
 
         LinearLayout row2 = Ui.h(this);
@@ -364,6 +442,7 @@ public class MainActivity extends BaseActivity {
             hero.addView(setBudget);
         }
         content.addView(hero);
+        addUpdateCard(content);
 
         // دايرة التصنيفات
         LinkedHashMap<Long, Long> byCat = repo.byCategory(ps, pe, Models.TYPE_EXPENSE);
@@ -420,7 +499,7 @@ public class MainActivity extends BaseActivity {
                     : diff < 0
                     ? "صرفت أقل بـ" + Money.plain(-diff) + " (" + Math.abs(pct) + "%)"
                     : "صرفت نفس المبلغ";
-            comp.addView(Ui.t(this, line, 13f, diff > 0 ? Ui.danger : Ui.income, true));
+            comp.addView(Ui.t(this, line, 13f, diff > 0 ? Ui.danger : Ui.text, true));
             comp.addView(Ui.t(this, "الشهر اللي فات: " + (hide ? "••••" : Money.fmt(prevSpent)), 12f, Ui.muted, false));
         }
         content.addView(comp);

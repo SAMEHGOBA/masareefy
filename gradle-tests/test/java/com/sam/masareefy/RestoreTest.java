@@ -110,4 +110,42 @@ public class RestoreTest {
         Backup.restore(a, json);
         assertEquals(before, repo.expenseTotal(ps, DateUtil.periodEnd(ps)));
     }
+
+    @Test
+    public void photosTravelInsideTheZip() throws Exception {
+        Activity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+        Repo repo = seed(a);
+        // صورة فاتورة حقيقية على القرص
+        byte[] fakeJpeg = new byte[]{(byte) 0xFF, (byte) 0xD8, 1, 2, 3, 4, 5, (byte) 0xFF, (byte) 0xD9};
+        String name = Backup.savePhoto(a, new java.io.ByteArrayInputStream(fakeJpeg));
+        Models.Entry e = repo.recent(1).get(0);
+        e.photo = name;
+        repo.updateEntry(e);
+
+        byte[] zip = Backup.toZip(a);
+        assertTrue("النسخة مش ZIP", zip.length > 2 && zip[0] == 'P' && zip[1] == 'K');
+
+        // نمسح الصورة والبيانات، وبعدين نسترجع
+        Backup.photoFile(a, name).delete();
+        repo.deleteEntry(e.id);
+        Backup.Stats st = Backup.restore(a, zip);
+        assertTrue("الصورة ما رجعتش", st.photosIncluded >= 1);
+        assertTrue("ملف الصورة مش موجود بعد الاستعادة", Backup.photoFile(a, name).exists());
+        assertEquals(fakeJpeg.length, Backup.photoFile(a, name).length());
+    }
+
+    @Test
+    public void jsonBackupSaysPhotosAreMissing() throws Exception {
+        Activity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+        Repo repo = seed(a);
+        String name = Backup.savePhoto(a, new java.io.ByteArrayInputStream(new byte[]{1, 2, 3}));
+        Models.Entry e = repo.recent(1).get(0);
+        e.photo = name;
+        repo.updateEntry(e);
+
+        String json = Backup.toJson(a);          // JSON من غير صور
+        Backup.photoFile(a, name).delete();      // الصورة مش موجودة على الجهاز
+        Backup.Stats st = Backup.restore(a, json);
+        assertTrue("النسخة من غير صور ما اتبلّغتش", st.photosMissing >= 1);
+    }
 }

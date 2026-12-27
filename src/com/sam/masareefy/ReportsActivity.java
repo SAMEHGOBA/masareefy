@@ -73,7 +73,7 @@ public class ReportsActivity extends BaseActivity {
         LinearLayout row = Ui.h(this);
         row.setPadding(0, Ui.dp(this, 12), 0, 0);
         row.addView(Ui.statBlock(this, "الدخل", Money.fmt(income), Ui.income));
-        row.addView(Ui.statBlock(this, "الفاضل", Money.fmt(income - spent), income - spent >= 0 ? Ui.income : Ui.danger));
+        row.addView(Ui.statBlock(this, "الفاضل", Money.fmt(income - spent), income - spent >= 0 ? Ui.text : Ui.danger));
         hero.addView(row);
         LinearLayout row2 = Ui.h(this);
         row2.setPadding(0, Ui.dp(this, 10), 0, 0);

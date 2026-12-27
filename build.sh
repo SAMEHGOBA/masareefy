@@ -27,8 +27,9 @@ $BT/aapt2 link -o $OUT/base.apk -I $PLATFORM \
 
 echo "[3/6] javac"
 find $ROOT/src $OUT/gen -name '*.java' > $OUT/sources.txt
+set -o pipefail
 $JAVAC -encoding UTF-8 -nowarn -source 8 -target 8 -bootclasspath $PLATFORM \
-  -d $OUT/classes @$OUT/sources.txt 2>&1 | grep -v 'bootstrap class path' || true
+  -d $OUT/classes @$OUT/sources.txt 2>&1 | grep -v 'bootstrap class path' || { echo "BUILD FAILED: javac"; exit 1; }
 
 echo "[4/6] d8"
 find $OUT/classes -name '*.class' > $OUT/classes.txt

@@ -24,9 +24,9 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center"
-        android:paddingTop="10dp"
-        android:paddingBottom="2dp"
-        android:textSize="40sp"
+        android:paddingTop="6dp"
+        android:paddingBottom="0dp"
+        android:textSize="33sp"
         android:textStyle="bold"
         android:textColor="@color/text_primary"
         android:text="0" />
@@ -75,11 +75,13 @@
         </LinearLayout>
     </ScrollView>
 
-    <GridLayout
+    <LinearLayout
         android:id="@+id/keypad"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:columnCount="3"
-        android:rowCount="5"
-        android:padding="6dp" />
+        android:orientation="vertical"
+        android:paddingLeft="8dp"
+        android:paddingRight="8dp"
+        android:paddingTop="4dp"
+        android:paddingBottom="8dp" />
 </LinearLayout>
