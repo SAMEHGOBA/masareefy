@@ -1,15 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
-ROOT=/tmp/masareefy
-BT=/tmp/sdk/bt/android-14
-PLATFORM=/tmp/sdk/pf/android-35/android.jar
-JAVA=/tmp/jdk-17.0.21.1+2/bin/java
-JAVAC=/tmp/jdk-17.0.21.1+2/bin/javac
-# The keystore and its password are held outside this tree; the build reads them from the environment.
-KS="${MASAREEFY_KS:?set MASAREEFY_KS to the keystore path outside this tree}"
-KSPASS="${MASAREEFY_KS_PASS:?set MASAREEFY_KS_PASS to the keystore password}"
-VERSION_CODE=${1:-1}
-VERSION_NAME=${2:-1.0}
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+# أدوات البناء: بتتقرأ من البيئة وليها قيم افتراضية
+SDK=${ANDROID_SDK:-/tmp/sdk}
+JDK=${JAVA_HOME:-/tmp/jdk-17.0.21.1+2}
+BT=$SDK/bt/android-14
+PLATFORM=$SDK/pf/android-35/android.jar
+JAVA=$JDK/bin/java
+JAVAC=$JDK/bin/javac
+# مفتاح التوقيع وكلمة سرّه برة الشجرة. بيتقرأوا من البيئة:
+#   MASAREEFY_KS=<مسار المفتاح> MASAREEFY_KS_PASS=<كلمة السر> bash build.sh
+KS=${MASAREEFY_KS:?لازم MASAREEFY_KS — المفتاح بيتحفظ برة الشجرة}
+KSPASS=${MASAREEFY_KS_PASS:?لازم MASAREEFY_KS_PASS — كلمة السر مش في الشجرة}
+VERSION_CODE=${1:-2}
+VERSION_NAME=${2:-1.0.1}
 OUT=$ROOT/build
 rm -rf $OUT/gen $OUT/classes $OUT/dex $OUT/base.apk $OUT/aligned.apk $OUT/masareefy.apk
 mkdir -p $OUT/gen $OUT/classes $OUT/dex
