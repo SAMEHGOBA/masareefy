@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">مصاريفي</string>
+    <string name="notif_channel_reminders">التذكيرات</string>
+    <string name="notif_channel_budget">تنبيهات الميزانية</string>
+</resources>
