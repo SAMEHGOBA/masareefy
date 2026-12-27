@@ -10,8 +10,8 @@
 ## البناء
     cd /tmp/masareefy && bash build.sh <versionCode> <versionName>
 بيحتاج: /tmp/sdk/bt/android-14 (build-tools 34)، /tmp/sdk/pf/android-35/android.jar،
-/tmp/jdk-17.0.21.1+2، والمفتاح في /tmp/keys/masareefy.jks (نسخة احتياطية في
-/downloads/masareefy-keys و /workspace/masareefy-keys).
+/tmp/jdk-17.0.21.1+2.
+المفتاح وكلمة السر محفوظين بره الشجرة، والبناء بياخدهم من متغيرات البيئة `MASAREEFY_KS` و `MASAREEFY_KS_PASS`.
 
 ## اختبارات المنطق
     cd /tmp/jvmtest && javac -encoding UTF-8 -cp <android.jar> -d . <Money/DateUtil/Prefs/Models>.java LogicTest.java

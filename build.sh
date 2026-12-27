@@ -5,8 +5,9 @@ BT=/tmp/sdk/bt/android-14
 PLATFORM=/tmp/sdk/pf/android-35/android.jar
 JAVA=/tmp/jdk-17.0.21.1+2/bin/java
 JAVAC=/tmp/jdk-17.0.21.1+2/bin/javac
-KS=/tmp/keys/masareefy.jks
-KSPASS=$(cat /tmp/keys/masareefy-key.txt)
+# The keystore and its password are held outside this tree; the build reads them from the environment.
+KS="${MASAREEFY_KS:?set MASAREEFY_KS to the keystore path outside this tree}"
+KSPASS="${MASAREEFY_KS_PASS:?set MASAREEFY_KS_PASS to the keystore password}"
 VERSION_CODE=${1:-1}
 VERSION_NAME=${2:-1.0}
 OUT=$ROOT/build
